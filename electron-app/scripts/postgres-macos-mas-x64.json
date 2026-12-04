@@ -1,6 +1,6 @@
 {
   "version": "19.0",
-  "sha256": null,
-  "url": null,
-  "built": "Not built yet. Run the workflow 'Build PostgreSQL for the Mac App Store' (arch x64), then put the release file link in url and its sha256 here. Source: official postgresql-19.0.tar.bz2 (sha256 a89fd70efbad6a08c7dbed8d4872e3af30170d9e5ca9dc7906523be95b4e692d) with electron-app/postgres-patches/mas-sandbox-ipc.patch."
+  "sha256": "c66c8379ebc10cb41977dd8af46c4cedd94a82ee45d4381ae834922004bf9b5c",
+  "url": "https://github.com/praneshkk1-dotcom/testing/releases/download/postgres-19.0-macos-mas-x64-run2/postgres-19.0-macos-mas-x64.tar.gz",
+  "built": "Workflow 'Build PostgreSQL for the Mac App Store' run 47298726901 (run 2) on praneshkk1-dotcom/testing, snapshot of feature/mas-postgres 59be5a5e: official postgresql-19.0.tar.bz2 (sha256 a89fd70e...) with electron-app/postgres-patches/mas-sandbox-ipc.patch (sha256 13c9b3de...). Regression tests, the lock test and the sandbox test passed; the unpatched build failed the sandbox test as expected."
 }
