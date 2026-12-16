@@ -1,0 +1,90 @@
+name: Engineering review
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base branch or commit for comparison
+        required: true
+        default: origin/develop
+permissions:
+  contents: read
+concurrency:
+  group: engineering-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Identify changed modules
+        id: scope
+        shell: bash
+        run: |
+          base=$(git rev-parse --verify --end-of-options "$BASE^{commit}")
+          echo "BASE=$base" >> "$GITHUB_ENV"
+          git diff --name-only "$base...HEAD" > "$RUNNER_TEMP/changed"
+          if grep -q '^ontology-vscode-extension/webview-src/' "$RUNNER_TEMP/changed"; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -q '^ontology-vscode-extension/src/' "$RUNNER_TEMP/changed"; then
+            echo "extension=true" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -qE '\.java$' "$RUNNER_TEMP/changed"; then
+            echo "java=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.scope.outputs.java == 'true'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.web == 'true' || steps.scope.outputs.extension == 'true'
+        with:
+          node-version: '22'
+      - name: Install extension dependencies
+        if: steps.scope.outputs.extension == 'true'
+        working-directory: ontology-vscode-extension
+        run: npm ci
+      - name: Install web dependencies
+        if: steps.scope.outputs.web == 'true'
+        working-directory: ontology-vscode-extension/webview-src
+        run: npm ci
+      - name: Run affected build, tests, patch coverage and repository rules
+        run: ONTOCODE_WEB_JUNIT="$RUNNER_TEMP/web.xml" bash scripts/preflight.sh "$BASE" HEAD
+      - name: Verify web results including test-only changes
+        if: steps.scope.outputs.web == 'true'
+        shell: bash
+        run: |
+          if ! grep '^ontology-vscode-extension/webview-src/' "$RUNNER_TEMP/changed" | grep -Ev '\.(test|spec)\.tsx?$' > /dev/null; then
+            (cd ontology-vscode-extension/webview-src && npm test -- --reporter=junit --outputFile="$RUNNER_TEMP/web.xml")
+          fi
+          python scripts/review_evidence.py junit "$RUNNER_TEMP/web.xml"
+      - name: Verify Maven results for each affected Java module
+        if: steps.scope.outputs.java == 'true'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.review_evidence import validate
+          changed = (Path(os.environ["RUNNER_TEMP"]) / "changed").read_text().splitlines()
+          modules = {name.split("/src/", 1)[0] for name in changed
+                     if name.endswith(".java") and "/src/" in name}
+          if not modules:
+              raise SystemExit("No Maven modules identified for changed Java sources")
+          for module in sorted(modules):
+              if not (Path(module) / "pom.xml").is_file():
+                  raise SystemExit(f"Check module mapping for {module}")
+              reports = sorted((Path(module) / "target/surefire-reports").glob("TEST-*.xml"))
+              print(module, validate("junit", reports)["summary"])
+          PY
