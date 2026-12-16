@@ -25,7 +25,7 @@ Small fixes (typos, obvious bugs) via fork + PR are fine without a formal reques
 
 ## Tests
 
-New features and bug fixes must include tests that cover the change. A pull request that changes behaviour without a test will be asked to add one. The Tests workflow runs the backend and webview tests on every pull request.
+New features and bug fixes must include tests that cover the change. A pull request that changes behaviour without a test will be asked to add one. The Tests workflow runs the shared modules, the reasoner worker, the plugin service and the webview checks on every pull request. The editor, auth, SWRL and gateway tests are not part of that workflow yet, so run them locally when you change those modules.
 
 ## Access model
 
