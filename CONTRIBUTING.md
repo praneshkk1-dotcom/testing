@@ -23,6 +23,10 @@ Small fixes (typos, obvious bugs) via fork + PR are fine without a formal reques
 4. Open a PR against `main`.
 5. Address review comments. Only maintainers merge.
 
+## Tests
+
+New features and bug fixes must include tests that cover the change. A pull request that changes behaviour without a test will be asked to add one. The Tests workflow runs the backend and webview tests on every pull request.
+
 ## Access model
 
 | Action | Public (no invite) | Collaborator | Maintainer |
