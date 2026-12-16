@@ -35,5 +35,11 @@ jobs:
           cache: npm
           cache-dependency-path: ontology-vscode-extension/webview-src/package-lock.json
       - run: npm ci
+      - name: Plugin dependencies
+        working-directory: .
+        run: |
+          for p in change-assistant-plugin graph-view-plugin sparql-query-plugin swrl-editor-plugin; do
+            (cd plugins/$p && npm ci)
+          done
       - run: npm run typecheck
       - run: npm test
