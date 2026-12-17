@@ -162,8 +162,8 @@
             <version>5.0.3</version>
         </dependency>
         <dependency>
-            <groupId>javax.xml.bind</groupId>
-            <artifactId>jaxb-api</artifactId>
+            <groupId>jakarta.xml.bind</groupId>
+            <artifactId>jakarta.xml.bind-api</artifactId>
         </dependency>
 
         <!-- ELK: incremental OWL EL reasoner — 10-100x faster than HermiT on large ontologies.
