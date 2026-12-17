@@ -1,8 +1,8 @@
 package self.research.ontology.owlEditor.util;
 
+import self.research.ontology.common.SessionJwt.Claims;
+import self.research.ontology.common.SessionJwt;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
@@ -61,7 +61,7 @@ public final class JwtIdentityExtractor {
 
     private static Optional<String> verifiedEmail(String token, SecretKey key) {
         try {
-            Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            Claims claims = SessionJwt.verify(token, key);
             Object email = claims.get("email");
             String identity = email != null ? email.toString() : claims.getSubject();
             return identity == null || identity.isBlank() ? Optional.empty() : Optional.of(identity);
@@ -83,7 +83,7 @@ public final class JwtIdentityExtractor {
             Object email = claims.get("email");
             return email != null ? Optional.of(email.toString()) : Optional.empty();
         } catch (Exception e) {
-            log.warn("[Assistant] Failed to decode JWT for identity extraction: {}", e.getMessage());
+            log.warn("[Assistant] Failed to decode JWT for identity extraction");
             return Optional.empty();
         }
     }
@@ -100,7 +100,7 @@ public final class JwtIdentityExtractor {
 
     private static Optional<String> verifiedUserId(String token, SecretKey key) {
         try {
-            Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            Claims claims = SessionJwt.verify(token, key);
             Object userId = claims.get("userId");
             String identity = userId != null ? userId.toString() : null;
             return identity == null || identity.isBlank() ? Optional.empty() : Optional.of(identity);
@@ -122,7 +122,7 @@ public final class JwtIdentityExtractor {
             Object userId = claims.get("userId");
             return userId != null ? Optional.of(userId.toString()) : Optional.empty();
         } catch (Exception e) {
-            log.warn("[Assistant] Failed to decode JWT for identity extraction: {}", e.getMessage());
+            log.warn("[Assistant] Failed to decode JWT for identity extraction");
             return Optional.empty();
         }
     }

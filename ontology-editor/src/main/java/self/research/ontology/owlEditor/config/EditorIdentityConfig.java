@@ -1,7 +1,6 @@
 package self.research.ontology.owlEditor.config;
 
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
+import self.research.ontology.common.SessionJwt;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,7 +58,7 @@ public class EditorIdentityConfig {
                     + "local development.");
             return;
         }
-        JwtIdentityExtractor.requireSignature(Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret)));
+        JwtIdentityExtractor.requireSignature(SessionJwt.key(jwtSecret));
         if (!requireJwt) {
             log.warn("[Security] ontocode.editor.require-jwt=false: requests without a token are allowed. Tokens "
                     + "that are sent are still verified and checked for project access.");

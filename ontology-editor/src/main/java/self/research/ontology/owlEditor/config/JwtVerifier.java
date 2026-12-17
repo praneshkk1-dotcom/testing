@@ -1,13 +1,9 @@
 package self.research.ontology.owlEditor.config;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
+import self.research.ontology.common.SessionJwt.Claims;
+import self.research.ontology.common.SessionJwt;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-
-import javax.crypto.SecretKey;
 
 @Component
 public class JwtVerifier {
@@ -29,12 +25,7 @@ public class JwtVerifier {
     }
 
     public Claims verify(String authHeader) {
-        SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
-        Claims claims = Jwts.parser()
-                .verifyWith(key)
-                .build()
-                .parseSignedClaims(authHeader.substring(BEARER_PREFIX.length()).trim())
-                .getPayload();
+        Claims claims = SessionJwt.verify(authHeader.substring(BEARER_PREFIX.length()).trim(), SessionJwt.key(secret));
         if (claims.getSubject() == null || claims.getSubject().isBlank()) {
             throw new IllegalArgumentException("missing subject");
         }
