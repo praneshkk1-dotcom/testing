@@ -1,8 +1,8 @@
 package self.research.ontology.owlEditor.config;
 
+import self.research.ontology.common.SessionJwt.Claims;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.Message;
@@ -89,7 +89,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         if (StompCommand.SUBSCRIBE.equals(command)) {
             String destination = accessor.getDestination();
             if (!allowSubscribe(destination, accessor)) {
-                log.warn("[WS-Auth] Refused SUBSCRIBE to {} for session {}", destination, accessor.getSessionId());
+                log.warn("[WS-Auth] Refused subscription");
                 return null;
             }
         } else if (StompCommand.SEND.equals(command)) {
@@ -118,7 +118,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         try {
             claims = jwtVerifier.verify(authHeader);
         } catch (RuntimeException e) {
-            log.debug("[WS-Auth] Rejected CONNECT with an invalid token: {}", e.getMessage());
+            log.debug("[WS-Auth] Rejected CONNECT with an invalid token");
             throw new MessageDeliveryException("Invalid or expired token");
         }
         String subject = claims.getSubject();
@@ -161,7 +161,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
                 attrs.put("username", claims.has("sub") ? claims.get("sub").asText() : "anonymous");
             }
         } catch (Exception e) {
-            log.debug("[WS-Auth] Could not decode JWT from CONNECT: {}", e.getMessage());
+            log.debug("[WS-Auth] Could not decode JWT from CONNECT");
         }
     }
 

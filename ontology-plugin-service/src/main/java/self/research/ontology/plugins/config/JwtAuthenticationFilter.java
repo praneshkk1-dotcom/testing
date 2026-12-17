@@ -1,9 +1,7 @@
 package self.research.ontology.plugins.config;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
+import self.research.ontology.common.SessionJwt.Claims;
+import self.research.ontology.common.SessionJwt;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -21,7 +19,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -58,7 +55,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         byte[] decoded;
         try {
-            decoded = Decoders.BASE64.decode(jwtSecret);
+            decoded = java.util.Base64.getDecoder().decode(jwtSecret);
         } catch (Exception e) {
             throw new IllegalStateException(
                 "[SECURITY] jwt.secret is not valid Base64 in plugin service.");
@@ -68,7 +65,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 "[SECURITY] jwt.secret must decode to at least 256 bits (32 bytes). " +
                 "Current length: " + decoded.length + " bytes.");
         }
-        log.info("Plugin service JWT secret validated \u2014 {} bytes.", decoded.length);
     }
 
     private static List<GrantedAuthority> authoritiesOf(Claims claims) {
@@ -115,14 +111,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             try {
 
-                byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
-                SecretKey key = Keys.hmacShaKeyFor(keyBytes);
-
-                Claims claims = Jwts.parser()
-                    .verifyWith(key)
-                    .build()
-                    .parseSignedClaims(token)
-                    .getPayload();
+                Claims claims = SessionJwt.verify(token, SessionJwt.key(jwtSecret));
 
                 String email = claims.getSubject();
 
@@ -137,14 +126,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
 
                     SecurityContextHolder.getContext().setAuthentication(authentication);
-                    log.debug("JWT authentication successful for user: {}", email);
+                    log.debug("JWT authentication successful");
                     String userId = claims.get("userId", String.class);
                     if (userId != null && !userId.isBlank()) {
                         request.setAttribute(AUTHENTICATED_USER_ID_ATTRIBUTE, userId);
                     }
                 }
             } catch (Exception e) {
-                log.error("JWT authentication failed: {}", e.getMessage());
+                log.debug("JWT authentication failed");
                 SecurityContextHolder.clearContext();
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired token");
                 return;

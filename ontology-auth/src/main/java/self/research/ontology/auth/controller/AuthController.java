@@ -154,7 +154,7 @@ public class AuthController {
             if (admin.getRoles() == null || !admin.getRoles().contains("ROLE_ADMIN")) {
                 admin.setRoles(Set.of("ROLE_ADMIN"));
                 needsSave = true;
-                log.warn("✓ Admin user roles corrected to ROLE_ADMIN (email={})", adminEmail);
+                log.warn("✓ Admin user roles corrected to ROLE_ADMIN");
             }
             if (admin.getSubscriptionPlanName() == null) {
                 admin.setSubscriptionPlanName("FREE");
@@ -164,7 +164,7 @@ public class AuthController {
                     && (admin.getPassword() == null || !passwordEncoder.matches(adminPassword, admin.getPassword()))) {
                 admin.setPassword(passwordEncoder.encode(adminPassword));
                 needsSave = true;
-                log.warn("✓ Desktop admin password replaced with the generated one (email={})", adminEmail);
+                log.warn("✓ Desktop admin password replaced with the generated one");
             }
             if (needsSave) userRepository.save(admin);
         }, () -> {
@@ -180,7 +180,7 @@ public class AuthController {
             admin.setSubscriptionPlanName("FREE");
             admin.setEnabled(true);
             userRepository.save(admin);
-            log.warn("✓ Default admin user created (email={})", adminEmail);
+            log.warn("✓ Default admin user created");
         });
 
         // Desktop mode: strip ROLE_ADMIN from any user who is NOT the designated admin email.
@@ -192,7 +192,7 @@ public class AuthController {
                     && user.getRoles().contains("ROLE_ADMIN")) {
                 user.setRoles(Set.of("ROLE_USER"));
                 userRepository.save(user);
-                log.warn("✓ Desktop: removed ROLE_ADMIN from non-admin user (email={})", user.getEmail());
+                log.warn("✓ Desktop: removed ROLE_ADMIN from non-admin user");
             }
         });
     }
@@ -237,7 +237,7 @@ public class AuthController {
         // Maintenance mode — checked first, before any account-state errors.
         // Bypass list is the DB-managed maintenanceAllowedDomains (admin UI).
         if (systemSettingsService.isBlockedByMaintenance(user.getEmail())) {
-            log.warn("Login blocked — maintenance mode active for: {}", user.getEmail());
+            log.warn("Login blocked — maintenance mode active");
             return ResponseEntity.status(503).body(Map.of(
                 "error", "The system is currently under maintenance. Please try again later.",
                 "maintenance", true,
@@ -340,7 +340,7 @@ public class AuthController {
             
             Optional<User> userOpt = userRepository.findByEmailIgnoreCase(email);
             if (userOpt.isEmpty()) {
-                log.warn("Token refresh: no user for email from token (subject={})", email);
+                log.warn("Session refresh rejected");
                 return ResponseEntity.status(401).body(Map.of("error", "User not found for this session"));
             }
 
@@ -352,7 +352,7 @@ public class AuthController {
             // Maintenance mode: block token refresh.
             // Bypass list is the DB-managed maintenanceAllowedDomains (admin UI).
             if (systemSettingsService.isBlockedByMaintenance(user.getEmail())) {
-                log.warn("Token refresh blocked — maintenance mode active for: {}", user.getEmail());
+                log.warn("Session refresh blocked by maintenance");
                 return ResponseEntity.status(503).body(Map.of(
                     "error", "The system is currently under maintenance. Please try again later.",
                     "maintenance", true,
@@ -383,9 +383,8 @@ public class AuthController {
             resp.put("enterpriseDomainBypass", systemSettingsService.isEnterpriseBypass(user.getEmail()));
             return ResponseEntity.ok(resp);
         } catch (Exception e) {
-            log.error("Token refresh failed", e);
-            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-            return ResponseEntity.status(401).body(Map.of("error", "Failed to refresh session: " + msg));
+            log.warn("Session refresh failed");
+            return ResponseEntity.status(401).body(Map.of("error", "Invalid or expired session token"));
         }
     }
 
@@ -414,7 +413,7 @@ public class AuthController {
 
         // Maintenance mode check — bypass list is the DB-managed maintenanceAllowedDomains (admin UI).
         if (systemSettingsService.isBlockedByMaintenance(email)) {
-            log.warn("Signup blocked — maintenance mode active for: {}", email);
+            log.warn("Signup blocked — maintenance mode active");
             return ResponseEntity.status(503).body(Map.of(
                 "error", "Registration is currently restricted to authorised users only. Please contact support.",
                 "maintenance", true,
@@ -647,7 +646,7 @@ public class AuthController {
             String token = authHeader.replace("Bearer ", "");
             String email = jwtUtil.extractEmail(token);
             
-            log.info("Change password request for user email: {}", email);
+            log.info("Change password request");
 
             Optional<User> userOpt = userRepository.findByEmail(email);
             if (userOpt.isEmpty()) {
@@ -660,7 +659,7 @@ public class AuthController {
 
             // Verify current password
             if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
-                log.warn("Invalid current password for user: {}", user.getUsername());
+                log.warn("Invalid current password");
                 return ResponseEntity.badRequest().body(Map.of(
                     "error", "Current password is incorrect"
                 ));
@@ -681,14 +680,14 @@ public class AuthController {
             // Send email notification
             try {
                 emailService.sendPasswordChangeEmail(user.getEmail(), user.getUsername());
-                log.info("Password change notification email sent to: {}", user.getEmail());
+                log.info("Password change notification email sent");
             } catch (Exception e) {
                 log.error("Failed to send password change email", e);
                 // Don't fail the password change if email fails
             }
 
             auditService.logPasswordChange(user.getUsername());
-            log.info("Password changed successfully for user: {}", user.getUsername());
+            log.info("Password changed successfully");
 
             return ResponseEntity.ok(Map.of(
                 "message", "Password changed successfully! You will be logged out for security."
@@ -811,7 +810,7 @@ public class AuthController {
                 try {
                     stripeService.cancelSubscriptionImmediately(user);
                 } catch (Exception e) {
-                    log.error("Failed to cancel Stripe subscription during account deletion for {}", email, e);
+                    log.error("Failed to cancel subscription during account deletion");
                 }
             }
 
@@ -837,8 +836,7 @@ public class AuthController {
                         projectService.hardDeleteProjectCompletely(project.getProjectId(), userId);
                     }
                 } catch (SecurityException | IllegalStateException e) {
-                    log.warn("Skipping project {} during account deletion for {}: {}",
-                            project.getProjectId(), email, e.getMessage());
+                    log.warn("Skipped project during account deletion");
                 }
             }
 
@@ -892,7 +890,6 @@ public class AuthController {
             String username = request.get("username");
             String deploymentType = request.get("deploymentType");
 
-            log.info("Update role request for the signed-in user, deploymentType: {}", deploymentType);
 
             if (username == null || deploymentType == null) {
                 return ResponseEntity.badRequest().body(Map.of(
@@ -903,23 +900,21 @@ public class AuthController {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("error", "You can only update your own role"));
             }
-            log.info("Current user roles: {}", user.getRoles());
+
             
             Set<String> currentRoles = user.getRoles() != null ? user.getRoles() : new HashSet<>();
             if (user.getEmail().equalsIgnoreCase(adminEmail) && currentRoles.contains("ROLE_ADMIN")) {
-                log.info("Skipping role update — user {} is designated admin", username);
+                log.info("Skipping role update for designated admin");
             } else {
                 user.setRoles(Set.of("ROLE_USER"));
-                log.info("Setting {} roles (ROLE_USER) for user: {}",
-                        "self-hosted".equalsIgnoreCase(deploymentType) ? "desktop" : "cloud", username);
             }
             
             userRepository.save(user);
-            log.info("User roles saved. New roles: {}", user.getRoles());
+
             
             UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
             String jwt = jwtUtil.generateToken(userDetails, user.getEmail(), user.getId(), user.getSubscriptionPlanName());
-            log.info("Successfully updated role for user: {} to deployment type: {}", username, deploymentType);
+            log.info("Successfully updated role");
             return ResponseEntity.ok(Map.of(
                     "jwt", jwt,
                     "username", user.getUsername(),
@@ -928,7 +923,7 @@ public class AuthController {
                     "isAdmin", user.getRoles().contains("ROLE_ADMIN"),
                     "message", "Role updated successfully"));
         } catch (Exception e) {
-            log.error("Failed to update user role for username: {}", request.get("username"), e);
+            log.error("User role update failed");
             return ResponseEntity.internalServerError().body(Map.of(
                 "error", "Failed to update role: " + e.getMessage()
             ));
