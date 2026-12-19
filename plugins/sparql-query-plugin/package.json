@@ -39,7 +39,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "ts-loader": "^9.4.4",
-    "typescript": "~6.0.0",
+    "typescript": "~7.0.2",
     "webpack": "^5.88.2",
     "webpack-cli": "^7.3.1"
   }
