@@ -11,6 +11,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import self.research.ontology.owlEditor.model.ExportJob;
+
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -24,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -78,17 +83,21 @@ class FormatFileNameContainmentTest {
         assertEquals(extension, OntologyExporter.extensionFor(format));
     }
 
+    @Test
+    void aMissingFormatStillMeansRdfXml() {
+        assertEquals("owl", OntologyExporter.extensionFor(null));
+    }
+
     @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {" ", "rdf", "n3", "trig", "unknown"})
-    void aMissingOrUnknownFormatFallsBackToOwl(String format) {
-        assertEquals("owl", OntologyExporter.extensionFor(format));
+    @ValueSource(strings = {"", " ", "rdf", "n3", "trig", "unknown"})
+    void anUnknownFormatIsRefused(String format) {
+        assertThrows(IllegalArgumentException.class, () -> OntologyExporter.extensionFor(format));
     }
 
     @ParameterizedTest
     @MethodSource("attackFormats")
-    void aFormatWithPathPartsBecomesOwl(String format) {
-        assertEquals("owl", OntologyExporter.extensionFor(format));
+    void aFormatWithPathPartsIsRefused(String format) {
+        assertThrows(IllegalArgumentException.class, () -> OntologyExporter.extensionFor(format));
     }
 
     @Test
@@ -106,66 +115,152 @@ class FormatFileNameContainmentTest {
 
     @ParameterizedTest
     @MethodSource("attackFormats")
-    void storingTheCodeViewCacheStaysInTheCacheFolder(String format) throws Exception {
-        storage.storeCodeViewCache(PROJECT, "attacker text", format);
+    void storingTheCodeViewCacheWithABadFormatIsRefusedAndWritesNothing(String format) throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> storage.storeCodeViewCache(PROJECT, "attacker text", format));
 
         assertEquals(CANARY_TEXT, Files.readString(canary));
-        assertEquals(List.of(projectDir.resolve("codeview-cache").resolve("content.owl")), filesUnder(root));
-        assertEquals("attacker text", Files.readString(projectDir.resolve("codeview-cache").resolve("content.owl")));
+        assertFalse(Files.exists(projectDir.resolve("codeview-cache").resolve("content.owl")));
     }
 
     @ParameterizedTest
     @MethodSource("attackFormats")
-    void readingTheCodeViewCacheNeverReturnsAFileOutsideIt(String format) {
-        assertTrue(storage.getCodeViewCache(PROJECT, format).isEmpty());
+    void readingTheCodeViewCacheWithABadFormatIsRefused(String format) {
+        assertThrows(IllegalArgumentException.class, () -> storage.getCodeViewCache(PROJECT, format));
     }
 
     @ParameterizedTest
     @MethodSource("attackFormats")
-    void clearingOneCodeViewFormatNeverDeletesAFileOutsideIt(String format) throws Exception {
+    void clearingABadFormatIsRefusedAndDeletesNothing(String format) throws Exception {
         Path neighbour = projectDir.resolve("ontology.current.owl");
         Files.writeString(neighbour, "keep");
+        storage.storeCodeViewCache(PROJECT, "owl cache", "rdfxml");
 
-        storage.clearCodeViewCacheFormat(PROJECT, format);
+        assertThrows(IllegalArgumentException.class, () -> storage.clearCodeViewCacheFormat(PROJECT, format));
 
         assertEquals(CANARY_TEXT, Files.readString(canary));
         assertEquals("keep", Files.readString(neighbour));
+        assertEquals("owl cache", Files.readString(projectDir.resolve("codeview-cache").resolve("content.owl")));
     }
 
     @ParameterizedTest
     @MethodSource("attackFormats")
-    void clearingAFormatWithPathPartsOnlyClearsTheOwlCache(String format) throws Exception {
-        storage.storeCodeViewCache(PROJECT, "owl cache", "rdfxml");
-        storage.storeCodeViewCache(PROJECT, "turtle cache", "turtle");
-
-        storage.clearCodeViewCacheFormat(PROJECT, format);
-
-        assertFalse(Files.exists(projectDir.resolve("codeview-cache").resolve("content.owl")));
-        assertEquals("turtle cache", Files.readString(projectDir.resolve("codeview-cache").resolve("content.ttl")));
-    }
-
-    @ParameterizedTest
-    @MethodSource("attackFormats")
-    void exportingWithAFormatWithPathPartsWritesOnlyInsideTheProject(String format) throws Exception {
+    void exportingWithABadFormatIsRefusedAndTheOriginalFileIsUntouched(String format) throws Exception {
+        Path original = projectDir.resolve("ontology.original.owl");
+        Files.writeString(original, "uploaded original");
         when(datasetService.exportDataset(eq(PROJECT), any())).thenReturn("<rdf:RDF/>");
 
-        Path written = storage.exportOntology(PROJECT, format);
+        assertThrows(IllegalArgumentException.class, () -> storage.exportOntology(PROJECT, format));
 
-        assertEquals(projectDir.resolve("ontology.original.owl"), written);
-        assertEquals("<rdf:RDF/>", Files.readString(written));
+        assertEquals("uploaded original", Files.readString(original));
         assertEquals(CANARY_TEXT, Files.readString(canary));
-        assertTrue(filesUnder(root).stream().allMatch(path -> path.startsWith(projectDir)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rdf", "n3", "trig", "unknown"})
+    void exportingWithAnUnknownNameNeverOverwritesTheOriginalFile(String format) throws Exception {
+        Path original = projectDir.resolve("ontology.original.owl");
+        Files.writeString(original, "uploaded original");
+        when(datasetService.exportDataset(eq(PROJECT), any())).thenReturn("<rdf:RDF/>");
+
+        assertThrows(IllegalArgumentException.class, () -> storage.exportOntology(PROJECT, format));
+
+        assertEquals("uploaded original", Files.readString(original));
     }
 
     @ParameterizedTest
     @MethodSource("attackFormats")
-    void theDraftCodeViewFileStaysInTheUsersDraftFolder(String format) throws Exception {
+    void aBadFormatCannotCreateADraftCodeViewFile(String format) throws Exception {
         when(datasetService.exportDraftGraphContent(eq(PROJECT), anyString(), any())).thenReturn("<rdf:RDF/>");
 
-        Path file = storage.ensureDraftCodeViewFile(PROJECT, "u1", format);
+        assertThrows(IllegalArgumentException.class, () -> storage.ensureDraftCodeViewFile(PROJECT, "u1", format));
 
-        assertEquals(projectDir.resolve("codeview-cache-draft").resolve("u1").resolve("content.owl"), file);
         assertEquals(CANARY_TEXT, Files.readString(canary));
+        assertFalse(Files.exists(projectDir.resolve("codeview-cache-draft")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"rdfxml,owl", "owl,owl", "xml,owl", "ttl,ttl", "ntriples,nt", "jsonld,jsonld"})
+    void publicExportsLeaveBothSavedFilesUntouched(String format, String ext) throws Exception {
+        Path original = Files.writeString(projectDir.resolve("ontology.original." + ext), "original");
+        Path current = Files.writeString(projectDir.resolve("ontology.current." + ext), "current");
+        when(datasetService.exportDataset(eq(PROJECT), any())).thenReturn("generated");
+        doAnswer(call -> {
+            call.getArgument(2, OutputStream.class).write("streamed".getBytes(StandardCharsets.UTF_8));
+            return null;
+        }).when(datasetService).exportDatasetToStream(eq(PROJECT), any(), any());
+
+        assertEquals("generated", Files.readString(storage.exportOntology(PROJECT, format)));
+        assertEquals("streamed", Files.readString(storage.exportDownload(PROJECT, format)));
+        storage.storeCodeViewCache(PROJECT, "cached", format);
+        assertEquals("cached", Files.readString(storage.exportDownload(PROJECT, format)));
+        assertEquals("original", Files.readString(original));
+        assertEquals("current", Files.readString(current));
+    }
+
+    @Test
+    void backgroundDownloadKeepsTheOriginalAndCachedCitationPositions() throws Exception {
+        Path original = Files.writeString(projectDir.resolve("ontology.original.owl"), "saved");
+        storage.storeCodeViewCache(PROJECT, "cached citation positions", "rdfxml");
+        var jobs = new OntologyExportJobService(Runnable::run, storage, mock(ProjectImportService.class));
+
+        ExportJob submitted = jobs.submit(PROJECT, "rdfxml");
+        ExportJob result = jobs.getStatus(submitted.getJobId()).orElseThrow();
+
+        assertEquals(ExportJob.Status.COMPLETED, result.getStatus());
+        assertEquals("cached citation positions", Files.readString(result.getResultPath()));
+        assertEquals("saved", Files.readString(original));
+    }
+
+    @Test
+    void convertedExportLeavesFunctionalSyntaxSourceUntouched() throws Exception {
+        Path original = Files.writeString(projectDir.resolve("ontology.original.ofn"), "saved");
+        try (var in = getClass().getResourceAsStream("/gca/web-export.owl")) {
+            when(datasetService.exportDataset(eq(PROJECT), any())).thenReturn(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        Path result = storage.exportDownload(PROJECT, "functional");
+
+        assertTrue(Files.readString(result).contains("Ontology("));
+        assertEquals("saved", Files.readString(original));
+    }
+
+    @Test
+    void explicitRefreshStillUpdatesTheReloadSource() throws Exception {
+        Path original = Files.writeString(projectDir.resolve("ontology.original.owl"), "old");
+        when(datasetService.exportDataset(eq(PROJECT), any())).thenReturn("saved");
+
+        assertEquals(original, storage.refreshOriginal(PROJECT));
+        assertEquals("saved", Files.readString(original));
+    }
+
+    @Test
+    void rollbackRefreshesSavedFilesWithoutReplacingTheDownload() throws Exception {
+        Path original = Files.writeString(projectDir.resolve("ontology.original.owl"), "saved before undo");
+        Path current = Files.writeString(projectDir.resolve("ontology.current.owl"), "current before undo");
+        Path download = Files.writeString(projectDir.resolve("ontology.export.owl"), "download");
+        when(datasetService.exportDataset(eq(PROJECT), any())).thenReturn("restored");
+        var actions = new StoredFileRollbackActions(storage, mock(ProjectMetadataService.class),
+                mock(OntologyMergeService.class), mock(ProjectImportService.class));
+
+        actions.run(PROJECT, null, false, null);
+
+        assertEquals("restored", Files.readString(original));
+        assertEquals("restored", Files.readString(current));
+        assertEquals("download", Files.readString(download));
+    }
+
+    @Test
+    void aFailedStreamCannotPublishPartialContent() throws Exception {
+        Path original = Files.writeString(projectDir.resolve("ontology.original.owl"), "original");
+        Path previous = Files.writeString(projectDir.resolve("ontology.export.owl"), "previous");
+        doAnswer(call -> {
+            call.getArgument(2, OutputStream.class).write(1);
+            throw new IllegalStateException("stream stopped");
+        }).when(datasetService).exportDatasetToStream(eq(PROJECT), any(), any());
+
+        assertThrows(IllegalStateException.class, () -> storage.exportDownload(PROJECT, "rdfxml"));
+        assertEquals("original", Files.readString(original));
+        assertEquals("previous", Files.readString(previous));
     }
 
     @Test
