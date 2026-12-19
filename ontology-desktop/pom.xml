@@ -44,7 +44,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <git.commit>unknown</git.commit>
         <commons-lang3.version>3.20.0</commons-lang3.version>
-        <rdf4j.version>5.3.2</rdf4j.version>
+        <rdf4j.version>6.1.0</rdf4j.version>
         <owlapi.version>5.5.1</owlapi.version>
     </properties>
 
