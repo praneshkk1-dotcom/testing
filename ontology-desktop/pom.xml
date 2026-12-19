@@ -82,7 +82,7 @@
             <dependency>
                 <groupId>org.tukaani</groupId>
                 <artifactId>xz</artifactId>
-                <version>1.12</version>
+                <version>1.13</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
