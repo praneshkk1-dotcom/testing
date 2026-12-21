@@ -7,13 +7,7 @@ const DEFAULT_URL = 'jdbc:postgresql://localhost:5432/ontocode';
 
 function connectionConfig(env = process.env) {
   const raw = (env.ONTOCODE_DB_URL || DEFAULT_URL).replace(/^jdbc:/, '');
-  if (raw.includes('\0')) throw new Error('Invalid database connection settings');
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error('Invalid database URL');
-  }
+  const url = new URL(raw);
   const config = {
     host: url.hostname,
     port: url.port ? parseInt(url.port, 10) : 5432,
@@ -24,9 +18,6 @@ function connectionConfig(env = process.env) {
   };
   const password = env.ONTOCODE_DB_PASSWORD || decodeURIComponent(url.password);
   if (password) config.password = password;
-  if (Object.values(config).some(value => typeof value === 'string' && value.includes('\0'))) {
-    throw new Error('Invalid database connection settings');
-  }
   return config;
 }
 

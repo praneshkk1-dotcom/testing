@@ -103,13 +103,36 @@ public final class SessionJwt {
 
     public static final class Claims {
         private final DecodedJWT verified;
+        private Map<String, Object> profile;
+
+        public Claims resolve(java.util.function.BiFunction<String, String, Map<String, Object>> lookup) {
+            if (verified.getExpiresAt() == null || verified.getIssuedAt() == null
+                    || verified.getSubject() == null || verified.getClaim("sid").asString() == null) {
+                throw invalid();
+            }
+            profile = lookup.apply(verified.getSubject(), verified.getClaim("sid").asString());
+            if (profile == null || !(profile.get("email") instanceof String) || !(profile.get("userId") instanceof String)) {
+                throw invalid();
+            }
+            return this;
+        }
+
+        public Map<String, Object> profile() {
+            if (profile == null) {
+                throw invalid();
+            }
+            Map<String, Object> copy = new java.util.HashMap<>(profile);
+            copy.remove("sid");
+            copy.remove("sessionSubject");
+            return copy;
+        }
 
         private Claims(DecodedJWT verified) {
             this.verified = verified;
         }
 
         public String getSubject() {
-            return verified.getSubject();
+            return profile == null ? verified.getSubject() : (String) profile.get("email");
         }
 
         public Date getExpiration() {
@@ -117,7 +140,7 @@ public final class SessionJwt {
         }
 
         public Object get(String name) {
-            return verified.getClaim(name).as(Object.class);
+            return profile == null ? verified.getClaim(name).as(Object.class) : profile.get(name);
         }
 
         public <T> T get(String name, Class<T> type) {

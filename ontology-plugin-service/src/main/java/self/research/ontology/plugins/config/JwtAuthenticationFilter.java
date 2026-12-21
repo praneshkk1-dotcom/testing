@@ -29,6 +29,9 @@ import java.util.List;
 @Component("pluginJwtAuthFilter")
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    @org.springframework.beans.factory.annotation.Autowired
+    private self.research.ontology.common.db.LoginSessions sessions;
+
 
     public static final String AUTHENTICATED_USER_ID_ATTRIBUTE = "authenticatedUserId";
 
@@ -38,10 +41,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Value("${ontocode.desktop.mode:false}")
     private boolean desktopMode;
 
-    private static final String DEFAULT_INTERNAL_TOKEN = "ontocode-internal";
     private static final String CACHE_CLEAR_PATH_PREFIX = "/api/reasoner/clear-cache/";
 
-    @Value("${ontocode.internal.token:" + DEFAULT_INTERNAL_TOKEN + "}")
+    @Value("${ontocode.internal.token:}")
     private String internalToken;
 
     public static final String INTERNAL_SERVICE_PRINCIPAL = "internal-service";
@@ -112,6 +114,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
 
                 Claims claims = SessionJwt.verify(token, SessionJwt.key(jwtSecret));
+                if (sessions != null) {
+                    claims.resolve(sessions::access);
+                }
 
                 String email = claims.getSubject();
 

@@ -22,8 +22,8 @@ Notes on how we read the licences of our main dependencies (review of 2026-11-09
 
 9. **Openllet and Pellet** are gone. Requests that name them run HermiT and log a warning.
 
-10. **`@secretlint/secretlint-rule-preset-recommend` 10.2.2** is MIT, but FOSSA flags it as GPL-1.0-only, which our policy denies. The flag comes from a copy of `node-forge` bundled in the package. `node-forge` is BSD-3-Clause or GPL-2.0, and we take BSD-3-Clause.
-    It is only pulled in by `@vscode/vsce`, a dev dependency we use to package the VSIX. It is not in the VSIX, the desktop app or the server images (we checked the file list of the 1.2.9 VSIX). We ignore the FOSSA issue.
+10. **`@secretlint/secretlint-rule-preset-recommend` 10.2.2** declares MIT, but FOSSA flags GPL-1.0-only. The published npm package contains bundled `node-forge` code whose header offers BSD or GPL version 2; `node-forge` declares BSD-3-Clause or GPL-2.0, and we select BSD-3-Clause. This is a possible source of the FOSSA finding, not proof of what FOSSA detected. The published package can be inspected at https://registry.npmjs.org/@secretlint/secretlint-rule-preset-recommend/-/secretlint-rule-preset-recommend-10.2.2.tgz.
+    It is pulled in by `@vscode/vsce`, a development dependency used to package the VSIX. The 1.2.9 VSIX file list was checked, but other builds should be checked separately. Review the FOSSA finding against the bundled code and applicable notices; the flag has not been resolved by changing this document.
 
 11. **Replacing the LGPL libraries.** HermiT, JFact, owlexplanation, trove4j (LGPL-2.1), OWL API telemetry (LGPL-3.0) and java-getopt (LGPL-2.0, pulled in by HermiT) are shipped unmodified as separate jars, and all six are allowed by name in `licence-policy/policy.json`. `licenses/lgpl/README.md` lists where the jars are in each package, where to get the source, and the steps to swap them in the Spring Boot jars, the desktop app and the Docker images. The licence texts are in the same folder.
 

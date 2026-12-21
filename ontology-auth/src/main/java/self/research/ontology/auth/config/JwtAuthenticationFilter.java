@@ -23,6 +23,9 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 @Slf4j
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    @org.springframework.beans.factory.annotation.Autowired
+    private self.research.ontology.common.db.LoginSessions sessions;
+
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -61,6 +64,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             try {
                 Claims claims = SessionJwt.verify(token, SessionJwt.key(jwtSecret));
+                if (sessions != null) {
+                    claims.resolve(sessions::access);
+                }
 
                 Object emailObj = claims.get("email");
                 String emailClaim = emailObj instanceof String ? (String) emailObj : null;

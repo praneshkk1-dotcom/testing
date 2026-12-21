@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class JwtVerifier {
+    @org.springframework.beans.factory.annotation.Autowired
+    private self.research.ontology.common.db.LoginSessions sessions;
+
 
     private static final String BEARER_PREFIX = "Bearer ";
 
@@ -14,6 +17,15 @@ public class JwtVerifier {
 
     public JwtVerifier(@Value("${jwt.secret:}") String secret) {
         this.secret = secret;
+    }
+
+    boolean active(String subject, String sid, Long expiry) {
+        if (sessions == null || expiry == null || expiry <= System.currentTimeMillis()) return false;
+        try {
+            return sessions.access(subject, sid) != null;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     public boolean configured() {
@@ -26,6 +38,9 @@ public class JwtVerifier {
 
     public Claims verify(String authHeader) {
         Claims claims = SessionJwt.verify(authHeader.substring(BEARER_PREFIX.length()).trim(), SessionJwt.key(secret));
+        if (sessions != null) {
+            claims.resolve(sessions::access);
+        }
         if (claims.getSubject() == null || claims.getSubject().isBlank()) {
             throw new IllegalArgumentException("missing subject");
         }

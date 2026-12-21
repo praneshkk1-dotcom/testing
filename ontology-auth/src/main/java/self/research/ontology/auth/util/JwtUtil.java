@@ -17,6 +17,9 @@ import java.util.stream.Collectors;
 
 @Component
 public class JwtUtil {
+    @org.springframework.beans.factory.annotation.Autowired
+    private self.research.ontology.auth.service.AuthSessions sessions;
+
 
 
     @Value("${jwt.secret}")
@@ -58,6 +61,9 @@ public class JwtUtil {
      * produce a hard 401 and force the user out.
      */
     public String extractEmailAllowExpired(String token) {
+        if (sessions != null) {
+            throw new IllegalArgumentException("Refresh credential required");
+        }
         return SessionJwt.refreshSubject(token, SECRET_KEY);
     }
 
@@ -71,11 +77,15 @@ public class JwtUtil {
     }
 
     private Claims extractAllClaims(String token) {
-        return SessionJwt.verify(token, SessionJwt.key(SECRET_KEY));
+        return sessions != null ? sessions.verify(token, SECRET_KEY) : SessionJwt.verify(token, SessionJwt.key(SECRET_KEY));
     }
 
     private Boolean isTokenExpired(String token) {
         return extractExpiration(token).before(new Date());
+    }
+
+    public Object issuedProfile() {
+        return sessions == null ? Map.of() : sessions.issuedProfile();
     }
 
     public String generateToken(UserDetails userDetails, String email) {
@@ -109,6 +119,9 @@ public class JwtUtil {
     }
 
     private String createToken(Map<String, Object> claims, String subject) {
+        if (sessions != null) {
+            return sessions.issue(SECRET_KEY, claims, subject);
+        }
         return SessionJwt.issue(SECRET_KEY, claims, subject, EXPIRATION_TIME);
     }
 

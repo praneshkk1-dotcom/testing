@@ -42,6 +42,9 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+    @org.springframework.beans.factory.annotation.Autowired
+    private self.research.ontology.auth.service.AuthSessions sessions;
+
 
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
@@ -313,6 +316,7 @@ public class AuthController {
 
         Map<String, Object> loginResp = new HashMap<>();
         loginResp.put("jwt", jwt);
+        loginResp.put("profile", jwtUtil.issuedProfile());
         loginResp.put("username", user.getUsername());
         loginResp.put("email", user.getEmail());
         loginResp.put("roles", loginRoles);
@@ -325,20 +329,16 @@ public class AuthController {
      * Refresh JWT token endpoint
      * Generates a fresh token with current roles and subscription status
      */
-    @GetMapping("/refresh")
+    @org.springframework.beans.factory.annotation.Autowired
+    private self.research.ontology.auth.service.WorkspaceRefresh workspaceRefresh;
+
+    @PostMapping("/refresh")
     public ResponseEntity<?> refreshToken(HttpServletRequest request) {
         try {
-            String authHeader = request.getHeader("Authorization");
-            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                return ResponseEntity.status(401).body(Map.of("error", "Unauthorized"));
-            }
-
-            String token = authHeader.substring(7);
-            // Allow slightly-expired tokens: race condition between the 15s subscription poll
-            // and the 60s client-side expiry check means the token may have just expired.
-            String email = jwtUtil.extractEmailAllowExpired(token);
-            
-            Optional<User> userOpt = userRepository.findByEmailIgnoreCase(email);
+            Map<String, Object> profile = sessions.beginRefresh();
+            String email = (String) profile.get("email");
+            Optional<User> userOpt = userRepository.findById((String) profile.get("userId"))
+                    .filter(account -> account.getEmail().equalsIgnoreCase(email));
             if (userOpt.isEmpty()) {
                 log.warn("Session refresh rejected");
                 return ResponseEntity.status(401).body(Map.of("error", "User not found for this session"));
@@ -370,11 +370,15 @@ public class AuthController {
             String planName = user.getSubscriptionPlanName() != null ? user.getSubscriptionPlanName() : "FREE";
             boolean isAdmin = roles.contains("ROLE_ADMIN");
 
-            // Generate fresh token with current subscription plan
+            if (profile.get("workspaceId") instanceof String workspaceId) {
+                return workspaceRefresh.select(workspaceId, email, userDetails.getAuthorities());
+            }
+
             String newJwt = jwtUtil.generateToken(userDetails, user.getEmail(), user.getId(), planName);
 
             Map<String, Object> resp = new HashMap<>();
             resp.put("jwt", newJwt);
+            resp.put("profile", jwtUtil.issuedProfile());
             resp.put("username", user.getUsername());
             resp.put("email", user.getEmail());
             resp.put("roles", roles);
@@ -502,6 +506,7 @@ public class AuthController {
         Map<String, Object> verifyResp = new HashMap<>();
         verifyResp.put("message", "Email verified successfully!");
         verifyResp.put("jwt", jwt);
+        verifyResp.put("profile", jwtUtil.issuedProfile());
         verifyResp.put("username", user.getUsername());
         verifyResp.put("email", user.getEmail());
         verifyResp.put("roles", verifyRoles);
@@ -917,6 +922,7 @@ public class AuthController {
             log.info("Successfully updated role");
             return ResponseEntity.ok(Map.of(
                     "jwt", jwt,
+                    "profile", java.util.Objects.requireNonNullElse(jwtUtil.issuedProfile(), Map.of()),
                     "username", user.getUsername(),
                     "email", user.getEmail(),
                     "roles", user.getRoles(),

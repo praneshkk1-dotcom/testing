@@ -21,12 +21,32 @@ public final class JwtIdentityExtractor {
     public static final String DESKTOP_USER = "desktop-user-local";
 
     private static volatile SecretKey signatureKey;
+    private static volatile self.research.ontology.common.db.LoginSessions sessions;
+
+    public static void useSessions(self.research.ontology.common.db.LoginSessions store) {
+        sessions = store;
+    }
+
+    public static Claims verifiedClaims(String token, SecretKey key) {
+        Claims claims = SessionJwt.verify(token, key);
+        var store = sessions;
+        return store == null ? claims : claims.resolve(store::access);
+    }
+
+    public static Map<String, Object> sessionProfile(String token) {
+        if (sessions == null) {
+            return null;
+        }
+        return verifiedClaims(token, signatureKey).profile();
+    }
+
     private static volatile byte[] desktopLaunchKey;
 
     private JwtIdentityExtractor() {
     }
 
     public static void requireSignature(SecretKey key) {
+        sessions = null;
         signatureKey = key;
     }
 
@@ -61,7 +81,7 @@ public final class JwtIdentityExtractor {
 
     private static Optional<String> verifiedEmail(String token, SecretKey key) {
         try {
-            Claims claims = SessionJwt.verify(token, key);
+            Claims claims = verifiedClaims(token, key);
             Object email = claims.get("email");
             String identity = email != null ? email.toString() : claims.getSubject();
             return identity == null || identity.isBlank() ? Optional.empty() : Optional.of(identity);
@@ -100,7 +120,7 @@ public final class JwtIdentityExtractor {
 
     private static Optional<String> verifiedUserId(String token, SecretKey key) {
         try {
-            Claims claims = SessionJwt.verify(token, key);
+            Claims claims = verifiedClaims(token, key);
             Object userId = claims.get("userId");
             String identity = userId != null ? userId.toString() : null;
             return identity == null || identity.isBlank() ? Optional.empty() : Optional.of(identity);
