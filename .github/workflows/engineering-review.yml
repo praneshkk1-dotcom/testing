@@ -46,11 +46,11 @@ jobs:
         if: steps.scope.outputs.java == 'true'
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: '27'
       - uses: actions/setup-node@v4
         if: steps.scope.outputs.web == 'true' || steps.scope.outputs.extension == 'true'
         with:
-          node-version: '22'
+          node-version: '26'
       - name: Install extension dependencies
         if: steps.scope.outputs.extension == 'true'
         working-directory: ontology-vscode-extension
@@ -59,6 +59,12 @@ jobs:
         if: steps.scope.outputs.web == 'true'
         working-directory: ontology-vscode-extension/webview-src
         run: npm ci
+      - name: Install plugin dependencies
+        if: steps.scope.outputs.web == 'true'
+        run: |
+          for p in change-assistant-plugin fuzzy-ontology-plugin graph-view-plugin reasoner-plugin sparql-query-plugin swrl-editor-plugin; do
+            (cd plugins/$p && npm ci)
+          done
       - name: Run affected build, tests, patch coverage and repository rules
         run: ONTOCODE_WEB_JUNIT="$RUNNER_TEMP/web.xml" bash scripts/preflight.sh "$BASE" HEAD
       - name: Verify web results including test-only changes
