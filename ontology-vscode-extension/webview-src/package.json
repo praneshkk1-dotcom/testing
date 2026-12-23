@@ -36,7 +36,7 @@
     "react-dom": "^19.3.1",
     "sigma": "^4.1.1",
     "sockjs-client": "^1.6.1",
-    "vis-network": "^10.1.5"
+    "vis-network": "^10.3.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
