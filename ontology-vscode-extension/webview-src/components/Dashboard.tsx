@@ -166,7 +166,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { useSubscription } from "../hooks/useSubscription";
 import { useProjectDraftSettings } from "../hooks/useProjectDraftSettings";
 import EntityHierarchy from "./EntityHierarchy";
-import { Panel, AxiomRow } from "./details/common";
+import { Panel, AxiomRow, DeprecatedIdsContext, ShowDeprecatedContext } from "./details/common";
 import { ProjectSelector } from "./ProjectSelector";
 import CollaborationPanel, { CollaborationPanelRef } from "./CollaborationPanel";
 import HistoryPanel from "./HistoryPanel";
@@ -363,6 +363,8 @@ const TopMenuBar = ({
   onHierarchyDisplayModeChange,
   hierarchyImportsScope,
   onHierarchyImportsScopeChange,
+  showDeprecated,
+  onShowDeprecatedChange,
   hierarchyAnnotationProperties,
   hierarchyAnnotationPropIri,
   onHierarchyAnnotationPropChange,
@@ -427,6 +429,8 @@ const TopMenuBar = ({
   onHierarchyDisplayModeChange?: (mode: "label" | "id" | "annotation" | "custom") => void;
   hierarchyImportsScope?: "active" | "closure";
   onHierarchyImportsScopeChange?: (scope: "active" | "closure") => void;
+  showDeprecated?: boolean;
+  onShowDeprecatedChange?: (show: boolean) => void;
   hierarchyAnnotationProperties?: Array<{ id: string; label: string }>;
   hierarchyAnnotationPropIri?: string;
   onHierarchyAnnotationPropChange?: (iri: string) => void;
@@ -683,6 +687,14 @@ const TopMenuBar = ({
                     >
                       <span className={`w-3 h-3 rounded-full border shrink-0 ${hierarchyImportsScope === "active" ? "bg-purple-600 border-purple-600" : "border-gray-400"}`} />
                       Show only active ontology
+                    </button>
+                    <div className="border-t my-1" style={{ borderColor: "var(--color-border)" }} />
+                    <button
+                      onClick={() => { onShowDeprecatedChange?.(!showDeprecated); setOpenMenu(null); }}
+                      className="ontocode-top-menu-item cursor-pointer w-full text-left px-4 py-2 text-xs flex items-center gap-2"
+                    >
+                      <span className={`w-3 h-3 rounded-sm border shrink-0 flex items-center justify-center text-[9px] leading-none ${showDeprecated ? "bg-purple-600 border-purple-600 text-white" : "border-gray-400"}`}>{showDeprecated ? "✓" : ""}</span>
+                      Show deprecated entities
                     </button>
                   </div>
                 ) : item === "Window" ? (
@@ -1759,7 +1771,6 @@ const Dashboard: React.FC<DashboardProps> = ({
     fetchData(projectId, false);
     announceMutationApplied(projectId, [{ type: "draftPull" }], undefined, true);
     pullPending.refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchData is declared further
   }, [projectId, pullPending.refresh]);
 
   useEffect(() => {
@@ -1973,6 +1984,13 @@ const Dashboard: React.FC<DashboardProps> = ({
   const [hierarchyDisplayMode, setHierarchyDisplayMode] = useState<"label" | "id" | "annotation" | "custom">(
     () => userPreferencesService.getDisplayMode()
   );
+  const [showDeprecated, setShowDeprecated] = useState<boolean>(
+    () => localStorage.getItem("ontocode.showDeprecatedEntities") === "true"
+  );
+  const changeShowDeprecated = useCallback((show: boolean) => {
+    setShowDeprecated(show);
+    localStorage.setItem("ontocode.showDeprecatedEntities", String(show));
+  }, []);
   const [hierarchyAnnotationPropIri, setHierarchyAnnotationPropIri] = useState<string>(
     () => userPreferencesService.getAnnotationPropIri()
   );
@@ -2164,6 +2182,12 @@ const Dashboard: React.FC<DashboardProps> = ({
   const [inferredAxioms, setInferredAxioms] = useState<any[]>([]);
   const [inferredAxiomsTotal, setInferredAxiomsTotal] = useState(0);
   const [isReasonerLoading, setIsReasonerLoading] = useState(false);
+  const [reasonerProgress, setReasonerProgress] = useState<any>(null);
+  useEffect(() => {
+    if (!isReasonerLoading) {
+      setReasonerProgress(null);
+    }
+  }, [isReasonerLoading]);
   const [isConsistencyLoading, setIsConsistencyLoading] = useState(false);
   const [consistencyResult, setConsistencyResult] = useState<any | null>(null);
   const [explanationState, setExplanationState] = useState<{
@@ -2683,13 +2707,16 @@ const Dashboard: React.FC<DashboardProps> = ({
   };
 
   const loadReasonerSnapshot = async (
-    options: { signal?: AbortSignal; reasonerLabel?: string } = {},
+    options: { signal?: AbortSignal; reasonerLabel?: string; onProgress?: (job: any) => void } = {},
   ): Promise<ReasonerSnapshot | null> => {
     if (!projectId) {
       return null;
     }
     const scope = pageReasonerSnapshotScope(projectId, options.reasonerLabel ?? selectedReasoner);
-    return withReasonerSnapshot<ReasonerSnapshot | null>(scope, (snapshot) => snapshot, () => null, { signal: options.signal });
+    return withReasonerSnapshot<ReasonerSnapshot | null>(scope, (snapshot) => snapshot, () => null, {
+      signal: options.signal,
+      onProgress: options.onProgress,
+    });
   };
 
   const loadReasonerSnapshotForTab = async (): Promise<ReasonerSnapshot | null> => {
@@ -3083,7 +3110,6 @@ const Dashboard: React.FC<DashboardProps> = ({
     if (mainTab === "IndividualsByClass" && selectedClassForIndividuals) {
       loadClassInstances();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mainTab]);
   function buildInferredTreeFromFlatList(
     flat: any[],
@@ -3221,7 +3247,13 @@ const Dashboard: React.FC<DashboardProps> = ({
 
     try {
       const reasonerType = normalizeReasonerType(selectedReasoner);
-      const snapshot = await loadReasonerSnapshot();
+      const snapshot = await loadReasonerSnapshot({
+        onProgress: (job) => {
+          if (!isStaleRun()) {
+            setReasonerProgress(job);
+          }
+        },
+      });
       if (isStaleRun()) {
         return;
       }
@@ -4999,19 +5031,24 @@ const Dashboard: React.FC<DashboardProps> = ({
   });
 
   const [deprecatedIds, setDeprecatedIds] = useState<Set<string>>(() => new Set());
+  const deprecatedRequestRef = useRef(0);
   const loadDeprecatedIds = useCallback(async () => {
+    const requestId = ++deprecatedRequestRef.current;
     if (!projectId) {
       setDeprecatedIds(new Set());
       return;
     }
     try {
       const res: any = await apiClient.get(withDraftScope(`/api/ontology/deprecated/${encodeProjectId(projectId)}`));
+      if (requestId !== deprecatedRequestRef.current) return;
       const list = res?.data?.data || res?.data || [];
       setDeprecatedIds(new Set(Array.isArray(list) ? list : []));
     } catch (error) {
       console.warn("[Dashboard] Could not load deprecated terms:", error);
     }
   }, [projectId, syncMode]);
+  const loadDeprecatedIdsRef = useRef(loadDeprecatedIds);
+  loadDeprecatedIdsRef.current = loadDeprecatedIds;
   useEffect(() => {
     setDeprecatedIds(new Set());
     void loadDeprecatedIds();
@@ -6307,7 +6344,6 @@ if (shouldRestoreLastOpenedFile && storedProjectId && !hasUserSelectedFileRef.cu
         });
     }
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.email, user?.workspaceId, resolveUserEmail]);
 
   useEffect(() => {
@@ -6354,7 +6390,6 @@ if (shouldRestoreLastOpenedFile && storedProjectId && !hasUserSelectedFileRef.cu
         }
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialProjectId]);
 
   const projectIdRef = useRef(projectId);
@@ -6410,7 +6445,6 @@ if (shouldRestoreLastOpenedFile && storedProjectId && !hasUserSelectedFileRef.cu
     if (collaboration?.setCurrentProject) {
       collaboration.setCurrentProject(projectId);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
   const isMountedRef = useRef(false);
@@ -6926,6 +6960,7 @@ if (shouldRestoreLastOpenedFile && storedProjectId && !hasUserSelectedFileRef.cu
 
           if (message.status.type === "IMPORT_COMPLETED") {
             console.log("[Dashboard] ✅ IMPORT_COMPLETED for project:", message.status.projectId);
+            void loadDeprecatedIdsRef.current();
             console.log("[Dashboard] User choice:", userLoadingChoice.current);
             console.log("[Dashboard] Current projectId:", projectId);
             console.log("[Dashboard] pendingImportProjectIdRef.current:", pendingImportProjectIdRef.current);
@@ -7778,7 +7813,6 @@ const updateItemInState = useCallback(
     if (!projectId || mainTab !== "Entities" || entitiesTab !== "Classes") return;
     lastClassHierarchyRefreshAt.current = 0;
     refreshClassHierarchy();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hierarchyImportsScope]);
 
   useEffect(() => {
@@ -7799,7 +7833,6 @@ const updateItemInState = useCallback(
       console.log("[Dashboard] Refreshing asserted hierarchy...");
       refreshClassHierarchy();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, mainTab, entitiesTab, currentHierarchyViewMode]);
 
   const [desktopFusekiPrep, setDesktopFusekiPrep] = useState<{
@@ -7836,7 +7869,6 @@ const updateItemInState = useCallback(
         });
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -7999,7 +8031,6 @@ const updateItemInState = useCallback(
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
   useEffect(() => {
@@ -8013,7 +8044,6 @@ const updateItemInState = useCallback(
         loadInferredObjectPropertyHierarchy();
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, mainTab, entitiesTab, hierarchyViewModes.ObjectProperties]);
 
   useEffect(() => {
@@ -8027,7 +8057,6 @@ const updateItemInState = useCallback(
         loadInferredDataPropertyHierarchy();
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, mainTab, entitiesTab, hierarchyViewModes.DataProperties]);
 
   useEffect(() => {
@@ -8059,7 +8088,6 @@ const updateItemInState = useCallback(
         }
       })
       .catch((e: any) => console.warn("[Dashboard] Property detail fetch failed (non-critical):", e?.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, selectedItem?.id]);
 
   useEffect(() => {
@@ -13841,6 +13869,7 @@ const updateItemInState = useCallback(
                   storage={isScopedDemo() ? localStorage : undefined}
                   draftMode={pluginDraftMode}
                   prefixes={(metadata as any)?.prefixes || []}
+                  deprecatedIds={deprecatedIds}
                   context={{
                     apiClient,
                     showNotification: (msg: string, type: "info" | "success" | "warning" | "error") => {
@@ -14102,6 +14131,7 @@ const updateItemInState = useCallback(
                   reasonerAdvice={reasonerAdvice}
                   isReasonerRunning={isReasonerRunning}
                   isReasonerLoading={isReasonerLoading}
+                  reasonerProgress={reasonerProgress}
                   reasonerResults={reasonerResults}
                   consistencyResult={consistencyResult}
                   inferredClassHierarchy={inferredClassHierarchy}
@@ -14970,6 +15000,7 @@ const updateItemInState = useCallback(
                   onChangeEntityIri={handleChangeEntityIri}
                   onDeprecateItem={(item) => openDeprecate(item, "Classes")}
                   deprecatedIds={deprecatedIds}
+                  showDeprecated={showDeprecated}
                   onMoveClass={handleMoveClass}
                   viewMode={hierarchyViewModes.Classes || "asserted"}
                   onViewModeChange={(mode) =>
@@ -15052,7 +15083,7 @@ const updateItemInState = useCallback(
                           >
                             <div className="flex items-center">
                               <User size={12} className="mr-2 text-purple-600" />
-                              {ind.label}
+                              <span className={deprecatedIds.has(ind.id) ? "line-through opacity-60" : undefined}>{ind.label}</span>
                               {ind.isInferred && (
                                 <span className="ml-2 px-1.5 py-0.5 text-[10px] rounded-sm bg-purple-100 text-purple-700">
                                   Inferred
@@ -15490,6 +15521,8 @@ const updateItemInState = useCallback(
               <DLQueryPanel
                 projectId={projectId || ""}
                 classHierarchy={classHierarchy}
+                deprecatedIds={deprecatedIds}
+                showDeprecated={showDeprecated}
                 expandedClassNodeIds={expandedNodes}
                 onToggleClassNode={toggleNode}
                 classes={flattenClassHierarchy(classHierarchy)}
@@ -15958,7 +15991,8 @@ const handleManchesterConfirm = async (expression: string, restrictionData?: any
 
 
   return (
-    <>
+    <DeprecatedIdsContext.Provider value={deprecatedIds}>
+    <ShowDeprecatedContext.Provider value={showDeprecated}>
       <LoadingDialog
         isOpen={isInitialLoading || showLoadingChoice || isExpectingFileReady || !!loadFailure}
         projectName={loadingProjectName || undefined}
@@ -16883,6 +16917,8 @@ const handleManchesterConfirm = async (expression: string, restrictionData?: any
           onHierarchyDisplayModeChange={setHierarchyDisplayMode}
           hierarchyImportsScope={hierarchyImportsScope}
           onHierarchyImportsScopeChange={setHierarchyImportsScope}
+          showDeprecated={showDeprecated}
+          onShowDeprecatedChange={changeShowDeprecated}
           hierarchyAnnotationProperties={hierarchyAnnotationProperties}
           hierarchyAnnotationPropIri={hierarchyAnnotationPropIri}
           onHierarchyAnnotationPropChange={setHierarchyAnnotationPropIri}
@@ -17227,6 +17263,7 @@ const handleManchesterConfirm = async (expression: string, restrictionData?: any
                   entitiesTab={entitiesTab}
                   filteredData={filteredData}
                   deprecatedIds={deprecatedIds}
+                  showDeprecated={showDeprecated}
                   selectedItem={selectedItem}
                   expandedNodes={expandedNodes}
                   searchQuery={searchQuery}
@@ -18148,7 +18185,8 @@ const handleManchesterConfirm = async (expression: string, restrictionData?: any
           </button>
         </div>
       )}
-    </>
+    </ShowDeprecatedContext.Provider>
+    </DeprecatedIdsContext.Provider>
   );
 };
 
