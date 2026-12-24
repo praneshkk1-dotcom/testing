@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { readEntries, entryBytes } = require('./swrlJar');
+const { developerIdentity, signJarNatives } = require('./signJarNatives');
 
 function bundleHash(file) {
     const hash = crypto.createHash('sha256');
@@ -75,7 +76,7 @@ function combineLibraries(first, second) {
     return { shared, bytes };
 }
 
-function shareJavaLibraries(jars) {
+function shareJavaLibraries(jars, prepareLibraries = () => {}) {
     const names = ['desktop.jar', 'swrl.jar'];
     if (!fs.existsSync(path.join(jars, 'swrl.jar'))) return;
     const staging = fs.mkdtempSync(path.join(jars, 'spring-'));
@@ -98,6 +99,7 @@ function shareJavaLibraries(jars) {
         const lib = path.join(builds[0], 'lib');
         const result = combineLibraries(lib, path.join(builds[1], 'lib'));
         if (!result.shared) return;
+        prepareLibraries(lib);
         for (const entry of Object.values(info)) {
             entry.libraryHashes = libraryHashes(lib, entry.libraries);
         }
@@ -118,7 +120,20 @@ module.exports = async function afterPack({ appOutDir, electronPlatformName, pac
     const resources = electronPlatformName === 'darwin' || electronPlatformName === 'mas'
         ? path.join(appOutDir, packager.appInfo.productFilename + '.app', 'Contents', 'Resources')
         : path.join(appOutDir, 'resources');
-    shareJavaLibraries(path.join(resources, 'backend', 'jars'));
+    let prepareLibraries;
+    if (electronPlatformName === 'darwin') {
+        const { keychainFile } = await packager.codeSigningInfo.value;
+        const identity = developerIdentity(keychainFile);
+        if (identity) {
+            prepareLibraries = lib => {
+                const signed = signJarNatives(lib, identity, keychainFile);
+                console.log('Signed ' + signed.length + ' native libraries inside Java libraries: ' + signed.join(', '));
+            };
+        } else {
+            console.log('No Developer ID identity, native libraries inside Java libraries stay unsigned');
+        }
+    }
+    shareJavaLibraries(path.join(resources, 'backend', 'jars'), prepareLibraries);
 };
 
 module.exports.shareJavaLibraries = shareJavaLibraries;
