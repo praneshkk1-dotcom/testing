@@ -1,6 +1,6 @@
 {
   "version": "19.0",
-  "sha256": null,
+  "sha256": "e41f77a27b2d18d92747639a449b0257edd785dd3c8278dae94a52fe086c4f34",
   "url": null,
-  "built": "Not built yet. Run the workflow 'Build PostgreSQL for Windows ARM64' with version 19.0, then put the release file link in url and its sha256 here. Source: official postgresql-19.0.tar.bz2, sha256 a89fd70efbad6a08c7dbed8d4872e3af30170d9e5ca9dc7906523be95b4e692d (ftp.postgresql.org/pub/source/v19.0)."
+  "built": "Official postgresql-19.0.tar.bz2 (sha256 a89fd70efbad6a08c7dbed8d4872e3af30170d9e5ca9dc7906523be95b4e692d) built without ICU on a GitHub windows-11-arm runner, run 46923904470 of the workflow Build PostgreSQL for Windows ARM64 (2 Dec 2026). Use it through ONTOCODE_PG_ARM64_FILE; no download link is published."
 }
