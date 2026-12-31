@@ -1,0 +1,52 @@
+{
+  "name": "fuzzy-ontology-plugin",
+  "displayName": "Fuzzy Ontology Advanced Plugin",
+  "description": "Fuzzy ontology support with membership degrees, fuzzy reasoning, and interactive visualization",
+  "version": "1.0.0",
+  "publisher": "ontocode",
+  "engines": {
+    "ontocode": "^1.0.0"
+  },
+  "categories": [
+    "Ontology",
+    "Reasoning",
+    "Visualization"
+  ],
+  "keywords": [
+    "fuzzy",
+    "ontology",
+    "membership",
+    "reasoning",
+    "fuzzy-logic",
+    "owl",
+    "visualization"
+  ],
+  "author": {
+    "name": "OntoCode Team"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/The-Self-Research-Institute/ontocode",
+    "directory": "plugins/fuzzy-ontology-plugin"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "webpack --mode production",
+    "watch": "webpack --mode development --watch"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "ts-loader": "^10.0.0",
+    "typescript": "^7.1.2",
+    "webpack": "^5.114.3",
+    "webpack-cli": "^7.3.4"
+  },
+  "peerDependencies": {
+    "lucide-react": "^1.72.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

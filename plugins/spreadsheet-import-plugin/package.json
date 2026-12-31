@@ -1,0 +1,47 @@
+{
+  "name": "spreadsheet-import-plugin",
+  "displayName": "Spreadsheet Import",
+  "description": "Cellfie-style import: turn spreadsheet rows (xlsx, xls, csv) into classes, individuals and property values with transformation rules, preview the axioms, and import them as one undoable change",
+  "version": "1.0.0",
+  "publisher": "ontocode",
+  "engines": {
+    "ontocode": "^1.0.0"
+  },
+  "categories": [
+    "Ontology",
+    "Import"
+  ],
+  "keywords": [
+    "spreadsheet",
+    "excel",
+    "csv",
+    "import",
+    "cellfie",
+    "mapping",
+    "owl",
+    "ontology"
+  ],
+  "author": {
+    "name": "OntoCode Team"
+  },
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "webpack --mode production",
+    "watch": "webpack --mode development --watch"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "ts-loader": "^10.0.0",
+    "typescript": "^7.1.2",
+    "webpack": "^5.114.3",
+    "webpack-cli": "^7.3.4"
+  },
+  "peerDependencies": {
+    "lucide-react": "^1.72.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
